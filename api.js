@@ -16,6 +16,8 @@ const MESSAGES = {
   'Email not confirmed': 'Todavía no has activado la cuenta',
   'Token has expired or is invalid': 'El código no es correcto o ha caducado',
   'User already registered': 'Ya hay una cuenta con ese correo',
+  'New password should be different from the old password.': 'Esa es la contraseña que ya tenías. Escribe otra distinta.',
+  'email rate limit exceeded': 'Se han pedido demasiados correos. Prueba dentro de una hora.',
 };
 export const NOT_CONFIRMED = MESSAGES['Email not confirmed'];
 
@@ -86,6 +88,8 @@ async function raw(method, path, { json, blob, token } = {}) {
     throw new ApiError(`El servidor no funciona ahora mismo (error ${res.status}). Prueba dentro de un rato.`, res.status);
   }
   const m = String(data?.msg ?? data?.message ?? data?.error_description ?? data?.error ?? '');
+  const wait = /only request this after (\d+) second/.exec(m);
+  if (wait) throw new ApiError(`Espera ${wait[1]} segundos para pedir otro código`, res.status);
   throw new ApiError(MESSAGES[m] ?? (m || `Error ${res.status}`), res.status);
 }
 
@@ -136,6 +140,15 @@ export const signIn = async (mail, password, keep) =>
 export const verify = async (mail, token, keep) =>
   accept(await raw('POST', '/auth/v1/verify', { json: { type: 'signup', email: mail, token } }), keep);
 export const resend = mail => raw('POST', '/auth/v1/resend', { json: { type: 'signup', email: mail } });
+
+/** Manda un código al correo. El servidor contesta lo mismo aunque no exista la cuenta. */
+export const recover = mail => raw('POST', '/auth/v1/recover', { json: { email: mail } });
+/** El código solo vale una vez: lo que devuelve sirve para poner la contraseña, aunque haya que repetir. */
+export const checkRecovery = (mail, token) => raw('POST', '/auth/v1/verify', { json: { type: 'recovery', email: mail, token } });
+export async function newPassword(pass, password, keep) {
+  await raw('PUT', '/auth/v1/user', { json: { password }, token: pass.access_token });
+  accept(pass, keep);
+}
 
 export async function signOut() {
   try {

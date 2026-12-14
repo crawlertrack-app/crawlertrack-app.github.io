@@ -56,7 +56,7 @@ function render() {
   }
   if (!api.uid()) {
     drawTabs(null);
-    return accountPage();
+    return page === 'recuperar' ? forgotPage() : accountPage();
   }
   if (page === 'ruta' && safe) {
     drawTabs('rutas');
@@ -154,8 +154,48 @@ function accountPage(create = false, mail = '') {
     h('div', { class: 'seg' }, tab('Entrar', false), tab('Crear cuenta', true)),
     form([create && [fName, fUser], fMail, fPass,
       h('label', { class: 'check' }, keep, 'Mantener la sesión abierta en este móvil')], create ? 'Crear cuenta' : 'Entrar', submit),
+    !create && h('button', { class: 'link', type: 'button', onclick: () => forgotPage(email.value.trim()) }, '¿Has olvidado la contraseña?'),
     create && h('p', { class: 'dim center' }, 'Te enviaremos un código al correo para activar la cuenta.'),
     savedBox()));
+}
+
+/** Contraseña olvidada: primero el correo y luego el código con la contraseña nueva. */
+function forgotPage(mail = '') {
+  const [fMail, email] = field('Correo electrónico', { type: 'email', autocomplete: 'email', inputmode: 'email', value: mail });
+  view.replaceChildren(h('div', { class: 'page account' }, logo(),
+    h('h2', { class: 'center' }, 'Recuperar la cuenta'),
+    h('p', { class: 'center' }, 'Escribe el correo de tu cuenta y te enviaremos un código para poner otra contraseña.'),
+    form([fMail], 'Enviar código', async () => {
+      const m = email.value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(m)) throw new Error('Correo no válido');
+      await api.recover(m);
+      resetPage(m);
+    }),
+    h('button', { class: 'link', type: 'button', onclick: () => accountPage(false, email.value.trim()) }, 'Volver')));
+}
+
+function resetPage(mail) {
+  const [fCode, code] = field('Código del correo', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10 });
+  const [fPass, pass] = field('Contraseña nueva', { type: 'password', autocomplete: 'new-password' });
+  const [fAgain, again] = field('Repite la contraseña', { type: 'password', autocomplete: 'new-password' });
+  let pending = null; // código ya aceptado, por si falla el guardado de la contraseña
+  view.replaceChildren(h('div', { class: 'page account' }, logo(),
+    h('h2', { class: 'center' }, 'Contraseña nueva'),
+    h('p', { class: 'center' }, 'Si hay una cuenta con ', h('b', null, mail), ', te llegará un código. Si no lo ves, mira en el correo no deseado.'),
+    form([fCode, fPass, fAgain], 'Guardar y entrar', async () => {
+      const t = code.value.trim();
+      if (!/^\d{6,10}$/.test(t)) throw new Error('Escribe el código que te ha llegado');
+      if (pass.value.length < 6) throw new Error('La contraseña necesita 6 caracteres como mínimo');
+      if (pass.value !== again.value) throw new Error('Las dos contraseñas no son iguales');
+      pending ??= await api.checkRecovery(mail, t);
+      code.disabled = true;
+      await api.newPassword(pending, pass.value, true);
+      toast('Contraseña cambiada');
+      history.replaceState(null, '', '#/rutas');
+      render();
+    }),
+    h('button', { class: 'link', type: 'button', onclick: () => forgotPage(mail) }, 'No me llega: pedir otro código'),
+    h('button', { class: 'link', type: 'button', onclick: () => accountPage(false, mail) }, 'Volver')));
 }
 
 function codePage(mail, keep) {
