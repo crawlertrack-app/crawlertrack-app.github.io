@@ -39,6 +39,7 @@ function store(s, keep) {
   localStorage.removeItem(KEY);
   sessionStorage.removeItem(KEY);
   if (s) (keep ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(s));
+  if (s && keep) navigator.storage?.persist?.().catch(() => {}); // que el móvil no la borre para hacer sitio
 }
 
 function accept(j, keep) {
@@ -105,6 +106,11 @@ function refresh() {
       accept(await raw('POST', '/auth/v1/token?grant_type=refresh_token', { json: { refresh_token: session.r } }));
     } catch (e) {
       if (e.code === 400 || e.code === 401) {
+        const other = readSession(); // otra pestaña la ha renovado mientras tanto: vale la suya
+        if (other?.u === session.u && other.r !== session.r) {
+          session = other;
+          return;
+        }
         store(null);
         onLogout();
       }
