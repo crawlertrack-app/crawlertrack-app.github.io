@@ -154,9 +154,7 @@ function accountPage(create = false, mail = '') {
     h('div', { class: 'seg' }, tab('Entrar', false), tab('Crear cuenta', true)),
     form([create && [fName, fUser], fMail, fPass,
       h('label', { class: 'check' }, keep, 'Mantener la sesión abierta en este móvil')], create ? 'Crear cuenta' : 'Entrar', submit),
-    h('p', { class: 'dim center' }, create
-      ? 'Te enviaremos un código al correo para activar la cuenta.'
-      : 'Es la misma cuenta que en la app de Android.'),
+    create && h('p', { class: 'dim center' }, 'Te enviaremos un código al correo para activar la cuenta.'),
     savedBox()));
 }
 
