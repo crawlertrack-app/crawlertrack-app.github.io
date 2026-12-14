@@ -101,6 +101,13 @@ form { display: flex; flex-direction: column; gap: 12px; }
 select { appearance: none; -webkit-appearance: none; }
 .hidden, [hidden] { display: none !important; }
 .row + .btn { margin-top: 10px; }
+.row > .btn { margin-top: 0; }
+.bar .chip { margin-left: auto; }
+.row > .row { padding: 0; min-height: 0; }
+.mates { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 6px 0 12px; }
+.mates a { flex: none; width: 68px; text-align: center; font-size: 13px; color: var(--text); }
+.mates .avatar { width: 58px; height: 58px; margin: 0 auto 4px; font-size: 24px; }
+.mates span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .box > h2 + .btn { margin-top: 10px; }
 .carpic { width: 92px; height: 70px; padding: 0; flex: none; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel2);
   display: grid; place-items: center; font: 700 26px/1 var(--cond); color: var(--dim); }

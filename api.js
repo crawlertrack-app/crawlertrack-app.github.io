@@ -247,6 +247,17 @@ export const setLike = (id, on) => on
 export const comment = (id, text) => send('POST', '/rest/v1/comments', { route_id: id, user_id: uid(), text });
 export const isFollowing = async id =>
   (await send('GET', `/rest/v1/follows?select=followee&follower=eq.${uid()}&followee=eq.${id}`)).length > 0;
+export const followingIds = async () =>
+  new Set((await send('GET', `/rest/v1/follows?select=followee&follower=eq.${uid()}`)).map(f => f.followee));
+const inList = ids => `in.(${[...ids].join(',')})`;
+export async function followed() {
+  const ids = await followingIds();
+  return ids.size ? send('GET', `/rest/v1/profiles?select=id,name,username,avatar_path&id=${inList(ids)}&order=name`) : [];
+}
+export async function followingFeed() {
+  const ids = await followingIds();
+  return ids.size ? routes(await send('GET', `/rest/v1/route_feed?select=*&owner=${inList(ids)}&order=started_at.desc&limit=60`)) : [];
+}
 export const setFollow = (id, on) => on
   ? send('POST', '/rest/v1/follows', { follower: uid(), followee: id })
   : send('DELETE', `/rest/v1/follows?follower=eq.${uid()}&followee=eq.${id}`);

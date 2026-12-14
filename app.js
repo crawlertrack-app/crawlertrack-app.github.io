@@ -13,7 +13,7 @@ const remember = list => { for (const r of list) routeCache.set(r.id, r); return
 
 // --- Armazón -------------------------------------------------------------------
 
-const TABS = [['rutas', 'Rutas', 'map'], ['retos', 'Retos', 'cup'], ['perfil', 'Perfil', 'user']];
+const TABS = [['rutas', 'Rutas', 'map'], ['retos', 'Retos', 'cup'], ['pilotos', 'Pilotos', 'people'], ['perfil', 'Perfil', 'user']];
 function drawTabs(active) {
   tabs.hidden = !active;
   tabs.replaceChildren(...TABS.map(([id, name, ic]) =>
@@ -63,7 +63,7 @@ function render() {
     return routePage(safe);
   }
   if (page === 'piloto' && safe) {
-    drawTabs(safe === api.uid() ? 'perfil' : 'rutas');
+    drawTabs(safe === api.uid() ? 'perfil' : 'pilotos');
     return pilotPage(safe);
   }
   if (page === 'coche' && (safe || id === 'nuevo')) {
@@ -73,6 +73,10 @@ function render() {
   if (page === 'retos') {
     drawTabs('retos');
     return challengesPage();
+  }
+  if (page === 'pilotos') {
+    drawTabs('pilotos');
+    return pilotsPage();
   }
   if (page === 'perfil') {
     drawTabs('perfil');
@@ -254,31 +258,38 @@ function locate() {
 
 function routesPage() {
   const slot = h('div', { class: 'slot' });
-  let list = null, map = null;
+  let list = null, map = null, asked = 0;
   cleanup = () => map?.remove();
   const chips = h('div', { class: 'chips' });
   const chip = (text, on, onclick) => h('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick }, text);
 
+  const toggle = chip('', false, () => {
+    state.show = state.show === 'lista' ? 'mapa' : 'lista';
+    drawChips();
+    if (list) {
+      slot.replaceChildren(...[drawList(list)].flat());
+      drawMap();
+    }
+  });
+  const head = bar('Rutas');
+  head.append(toggle);
+
   function drawChips() {
     chips.replaceChildren(
       chip('Todas', state.where === 'todas', () => { state.where = 'todas'; ask(); }),
+      chip('Siguiendo', state.where === 'sigo', () => { state.where = 'sigo'; ask(); }),
       chip('Cerca de mí', state.where === 'cerca', () => { state.where = 'cerca'; ask(); }),
-      h('span', { class: 'grow' }),
-      chip(state.show === 'lista' ? 'Mapa' : 'Lista', false, () => {
-        state.show = state.show === 'lista' ? 'mapa' : 'lista';
-        drawChips();
-        if (list) {
-          slot.replaceChildren(...[drawList(list)].flat());
-          drawMap();
-        }
-      }));
+    );
+    toggle.textContent = state.show === 'lista' ? 'Mapa' : 'Lista';
   }
 
   function drawList(l) {
     list = l;
     map?.remove();
     map = null;
-    if (!l.length) return h('p', { class: 'dim center' }, state.where === 'cerca' ? 'No hay rutas a menos de 100 km.' : 'Todavía nadie ha publicado rutas.');
+    if (!l.length) return h('p', { class: 'dim center' }, {
+      cerca: 'No hay rutas a menos de 100 km.', sigo: 'Los pilotos que sigues todavía no tienen rutas públicas. Busca más gente en Pilotos.',
+    }[state.where] ?? 'Todavía nadie ha publicado rutas.');
     if (state.show === 'mapa') return h('div', { class: 'bigmap' });
     return l.map(routeCard);
   }
@@ -304,15 +315,18 @@ function routesPage() {
   async function ask() {
     drawChips();
     list = null;
-    await load(slot, async () => {
+    const n = ++asked, inner = h('div', { class: 'slot' }); // lo que llega tarde de otro filtro se ignora
+    slot.replaceChildren(inner);
+    await load(inner, async () => {
+      if (state.where === 'sigo') return remember(await api.followingFeed());
       if (state.where !== 'cerca') return remember(await api.feed());
       const p = await locate();
       return remember(await api.near(p.latitude, p.longitude));
-    }, drawList);
-    if (list && slot.isConnected) drawMap();
+    }, l => n === asked && drawList(l));
+    if (n === asked && list && slot.isConnected) drawMap();
   }
 
-  view.replaceChildren(bar('Rutas'), h('div', { class: 'page' }, installTip(), chips, slot, savedBox()));
+  view.replaceChildren(head, h('div', { class: 'page' }, installTip(), chips, slot, savedBox()));
   ask();
 }
 
@@ -505,19 +519,71 @@ function challengesPage() {
 
 // --- Pilotos --------------------------------------------------------------------------------
 
+function followButton(id, on, changed) {
+  const b = h('button', { type: 'button', onclick: async () => {
+    b.disabled = true;
+    try {
+      await api.setFollow(id, !on);
+      on = !on;
+      draw();
+      changed?.();
+    } catch (e) {
+      toast(e.message);
+    }
+    b.disabled = false;
+  } });
+  const draw = () => {
+    b.textContent = on ? 'Siguiendo' : 'Seguir';
+    b.className = on ? 'btn small ghost' : 'btn small';
+  };
+  draw();
+  return b;
+}
+
+async function invite() {
+  const url = location.origin + location.pathname;
+  try {
+    if (navigator.share) return await navigator.share({ title: 'CrawlerTrack', text: 'Únete a CrawlerTrack, la app de rutas para crawlers RC', url });
+    await navigator.clipboard.writeText(url);
+    toast('Enlace copiado');
+  } catch (e) {
+    if (e.name !== 'AbortError') toast(url);
+  }
+}
+
+/** Todos los pilotos, con el botón de seguir a la vista. */
+function pilotsPage() {
+  const list = h('div', { class: 'box' }), mates = h('div');
+  let wait, asked = 0;
+  const find = h('input', { type: 'search', placeholder: 'Nombre, ciudad o club', 'aria-label': 'Buscar piloto', autocapitalize: 'none', autocorrect: 'off',
+    oninput: () => { clearTimeout(wait); wait = setTimeout(search, 400); } });
+  function search() {
+    const n = ++asked, slot = h('div'), q = find.value.trim().replace(/^@/, '');
+    list.replaceChildren(slot);
+    load(slot, () => Promise.all([api.searchPilots(q), api.followingIds()]), ([l, mine]) => n === asked && (l.length
+      ? l.map(p => h('div', { class: 'row' },
+        h('a', { class: 'row grow', href: `#/piloto/${p.id}` }, avatar(p.name, api.avatarUrl(p.avatar_path), 's'),
+          h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, [`@${p.username}`, p.city].filter(Boolean).join(' · ')))),
+        followButton(p.id, mine.has(p.id), drawMates)))
+      : h('p', { class: 'dim' }, q ? 'No hay nadie con ese nombre.' : 'Todavía no hay más pilotos.')));
+  }
+  view.replaceChildren(bar('Pilotos'), h('div', { class: 'page' }, mates, find, list,
+    h('button', { class: 'btn ghost', type: 'button', onclick: invite }, 'Invitar a un amigo')));
+  search();
+  drawMates();
+
+  /** Los que sigo, arriba, como en la app. */
+  async function drawMates() {
+    const l = await api.followed().catch(() => []);
+    mates.replaceChildren(...(l.length ? [h('h2', null, `Siguiendo · ${l.length}`), h('div', { class: 'mates' }, l.map(p =>
+      h('a', { href: `#/piloto/${p.id}` }, avatar(p.name, api.avatarUrl(p.avatar_path)), h('span', null, p.name))))] : []));
+  }
+}
+
 function pilotPage(id) {
   const me = id === api.uid(), slot = h('div', { class: 'slot' }), list = h('div', { class: 'slot' });
 
-  const find = h('input', { type: 'search', placeholder: 'Nombre o @usuario', 'aria-label': 'Buscar piloto', autocapitalize: 'none', autocorrect: 'off' });
-  const found = h('div');
-  const search = me && h('form', { class: 'box', onsubmit: e => {
-    e.preventDefault();
-    const q = find.value.trim().replace(/^@/, '');
-    if (q.length < 2) return toast('Escribe al menos 2 letras');
-    load(found, () => api.searchPilots(q), l => (l.length ? l.map(p => person(null, p)) : h('p', { class: 'dim' }, 'No hay nadie con ese nombre.')));
-  } }, h('h2', null, 'Buscar piloto'), h('div', { class: 'inline' }, find, h('button', { class: 'btn small', type: 'submit' }, 'Buscar')), found);
-
-  view.replaceChildren(bar(me ? 'Perfil' : 'Piloto', !me), h('div', { class: 'page' }, slot, search, h('h2', null, 'Rutas'), list,
+  view.replaceChildren(bar(me ? 'Perfil' : 'Piloto', !me), h('div', { class: 'page' }, slot, h('h2', null, 'Rutas'), list,
     me && h('button', { class: 'btn ghost', type: 'button', onclick: async () => {
       if (!confirm('¿Cerrar la sesión en este móvil?')) return;
       clearSaved();
