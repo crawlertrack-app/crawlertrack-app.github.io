@@ -104,6 +104,10 @@ select { appearance: none; -webkit-appearance: none; }
 .row > .btn { margin-top: 0; }
 .bar .chip { margin-left: auto; }
 .row > .row { padding: 0; min-height: 0; }
+.findbtn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin: 4px 0 10px; }
+.finder { display: grid; gap: 10px; margin-bottom: 12px; }
+.empty { text-align: center; padding: 30px 10px; }
+.empty h3 { margin: 0 0 6px; text-transform: uppercase; }
 .mates { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 6px 0 12px; }
 .mates a { flex: none; width: 68px; text-align: center; font-size: 13px; color: var(--text); }
 .mates .avatar { width: 58px; height: 58px; margin: 0 auto 4px; font-size: 24px; }

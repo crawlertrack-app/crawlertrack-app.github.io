@@ -274,12 +274,39 @@ function routesPage() {
   const head = bar('Rutas');
   head.append(toggle);
 
+  // Siguiendo, como en Inicio de la app: los círculos y el buscador para añadir gente aquí mismo
+  const mates = h('div'), people = h('div');
+  let count = null, finding = false;
+  const findBtn = h('button', { class: 'btn ghost findbtn', type: 'button', onclick: () => {
+    finding = !finding;
+    people.replaceChildren(...(finding ? [pilotFinder(changed)] : []));
+    findBtn.setAttribute('aria-expanded', String(finding));
+    if (finding) people.querySelector('input')?.focus();
+  } }, icon('search', 20), 'Buscar pilotos');
+  const extra = h('div', null, findBtn, people, mates);
+  async function drawMates() {
+    const l = await api.followed().catch(() => null);
+    if (!l) return;
+    count = l.length;
+    drawChips();
+    mates.replaceChildren(...(l.length ? [h('div', { class: 'mates' }, l.map(p =>
+      h('a', { href: `#/piloto/${p.id}` }, avatar(p.name, api.avatarUrl(p.avatar_path)), h('span', null, p.name))))] : []));
+  }
+  let again;
+  function changed() {
+    drawMates();
+    clearTimeout(again);
+    again = setTimeout(ask, 800); // espera por si sigue a varios seguidos
+  }
+
   function drawChips() {
     chips.replaceChildren(
       chip('Todas', state.where === 'todas', () => { state.where = 'todas'; ask(); }),
-      chip('Siguiendo', state.where === 'sigo', () => { state.where = 'sigo'; ask(); }),
+      chip(count == null ? 'Siguiendo' : `Siguiendo · ${count}`, state.where === 'sigo', () => { state.where = 'sigo'; ask(); }),
       chip('Cerca de mí', state.where === 'cerca', () => { state.where = 'cerca'; ask(); }),
+      chip('Mis rutas', state.where === 'mias', () => { state.where = 'mias'; ask(); }),
     );
+    extra.hidden = state.where !== 'sigo';
     toggle.textContent = state.show === 'lista' ? 'Mapa' : 'Lista';
   }
 
@@ -287,9 +314,12 @@ function routesPage() {
     list = l;
     map?.remove();
     map = null;
-    if (!l.length) return h('p', { class: 'dim center' }, {
-      cerca: 'No hay rutas a menos de 100 km.', sigo: 'Los pilotos que sigues todavía no tienen rutas públicas. Busca más gente en Pilotos.',
-    }[state.where] ?? 'Todavía nadie ha publicado rutas.');
+    if (!l.length) return h('div', { class: 'empty' }, h('h3', null, 'Aún no hay rutas'), h('p', { class: 'dim' }, {
+      cerca: 'No hay rutas a menos de 100 km.',
+      sigo: count === 0 ? 'Todavía no sigues a nadie. Pulsa «Buscar pilotos» para añadir gente.'
+        : 'Los pilotos que sigues todavía no tienen rutas públicas. Cuando publiquen una, saldrá aquí.',
+      mias: 'Todavía no has publicado ninguna ruta. Se graban con la app de Android.',
+    }[state.where] ?? 'Todavía nadie ha publicado rutas.'));
     if (state.show === 'mapa') return h('div', { class: 'bigmap' });
     return l.map(routeCard);
   }
@@ -319,6 +349,7 @@ function routesPage() {
     slot.replaceChildren(inner);
     await load(inner, async () => {
       if (state.where === 'sigo') return remember(await api.followingFeed());
+      if (state.where === 'mias') return remember(await api.pilotRoutes(api.uid()));
       if (state.where !== 'cerca') return remember(await api.feed());
       const p = await locate();
       return remember(await api.near(p.latitude, p.longitude));
@@ -326,8 +357,9 @@ function routesPage() {
     if (n === asked && list && slot.isConnected) drawMap();
   }
 
-  view.replaceChildren(head, h('div', { class: 'page' }, installTip(), chips, slot, savedBox()));
+  view.replaceChildren(head, h('div', { class: 'page' }, installTip(), chips, extra, slot, savedBox()));
   ask();
+  drawMates();
 }
 
 // --- Una ruta -----------------------------------------------------------------------
@@ -551,9 +583,9 @@ async function invite() {
   }
 }
 
-/** Todos los pilotos, con el botón de seguir a la vista. */
-function pilotsPage() {
-  const list = h('div', { class: 'box' }), mates = h('div');
+/** Buscador de pilotos con el botón de seguir a la vista. */
+function pilotFinder(changed) {
+  const list = h('div', { class: 'box' });
   let wait, asked = 0;
   const find = h('input', { type: 'search', placeholder: 'Nombre, ciudad o club', 'aria-label': 'Buscar piloto', autocapitalize: 'none', autocorrect: 'off',
     oninput: () => { clearTimeout(wait); wait = setTimeout(search, 400); } });
@@ -564,12 +596,18 @@ function pilotsPage() {
       ? l.map(p => h('div', { class: 'row' },
         h('a', { class: 'row grow', href: `#/piloto/${p.id}` }, avatar(p.name, api.avatarUrl(p.avatar_path), 's'),
           h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, [`@${p.username}`, p.city].filter(Boolean).join(' · ')))),
-        followButton(p.id, mine.has(p.id), drawMates)))
+        followButton(p.id, mine.has(p.id), changed)))
       : h('p', { class: 'dim' }, q ? 'No hay nadie con ese nombre.' : 'Todavía no hay más pilotos.')));
   }
-  view.replaceChildren(bar('Pilotos'), h('div', { class: 'page' }, mates, find, list,
-    h('button', { class: 'btn ghost', type: 'button', onclick: invite }, 'Invitar a un amigo')));
   search();
+  return h('div', { class: 'finder' }, find, list,
+    h('button', { class: 'btn ghost', type: 'button', onclick: invite }, 'Invitar a un amigo'));
+}
+
+/** Todos los pilotos, con los que sigo arriba. */
+function pilotsPage() {
+  const mates = h('div');
+  view.replaceChildren(bar('Pilotos'), h('div', { class: 'page' }, mates, pilotFinder(drawMates)));
   drawMates();
 
   /** Los que sigo, arriba, como en la app. */
