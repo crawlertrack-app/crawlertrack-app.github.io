@@ -257,8 +257,41 @@ const state = { where: 'todas' }; // el filtro es el mismo en Rutas y en Mapa
 
 function locate() {
   return new Promise((ok, no) => navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => no(new Error(e.code === 1
-    ? 'Sin permiso de ubicación. En el iPhone: Ajustes › Privacidad y seguridad › Localización › Sitios web de Safari.'
+    ? `Sin permiso de ubicación. ${/iPhone|iPad/.test(navigator.userAgent)
+      ? 'En Ajustes › Privacidad y seguridad › Localización › Sitios web de Safari.'
+      : 'Pulsa el candado de la dirección, Permisos, y permite la ubicación.'}`
     : 'No encuentro tu ubicación. Prueba a cielo abierto.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }));
+}
+
+/** Botón «Dónde estoy»: va a mi posición; si se pulsa otra vez, vuelve a las rutas (home). La posición no sale del móvil. */
+function meButton(map, home) {
+  let me = null, ring = null, busy = false;
+  const b = h('button', { class: 'mapbtn round', type: 'button', 'aria-label': 'Dónde estoy', onclick: async () => {
+    if (busy) return;
+    if (b.classList.contains('on')) {
+      b.classList.remove('on');
+      return home();
+    }
+    busy = true;
+    b.classList.add('wait');
+    try {
+      const c = await locate(), at = [c.latitude, c.longitude];
+      if (!b.isConnected) return; // ya se ha ido a otra pantalla
+      me?.remove();
+      ring?.remove();
+      ring = L.circle(at, { radius: c.accuracy, color: '#1F7AFF', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
+      me = L.marker(at, { icon: dot('me'), interactive: false, zIndexOffset: 1000 }).addTo(map);
+      map.setView(at, Math.max(map.getZoom(), 15));
+      b.classList.add('on');
+    } catch (e) {
+      if (b.isConnected) toast(e.message);
+    } finally {
+      busy = false;
+      b.classList.remove('wait');
+    }
+  } }, icon('target', 22));
+  map.on('dragstart', () => b.classList.remove('on'));
+  return b;
 }
 
 /** Las mismas rutas y filtros en lista (Rutas) o en el mapa (Mapa). */
@@ -323,8 +356,9 @@ function routesPage(onMap = false) {
     if (!el) return;
     const m = makeMap(el);
     map = m.map;
-    el.parentNode.append(h('div', { class: 'maptools' }, m.layerButton));
     const all = L.featureGroup().addTo(map);
+    const home = () => m.map.fitBounds(all.getBounds(), { padding: [30, 30], maxZoom: 16, animate: false });
+    el.parentNode.append(h('div', { class: 'maptools' }, m.layerButton, meButton(m.map, home)));
     const open = h('div', { class: 'mapcard' });
     el.parentNode.append(open);
     // Las de más respetos, encima
@@ -333,7 +367,7 @@ function routesPage(onMap = false) {
       drawRoute(all, r.pts, { width: 4, onclick: pick });
       L.marker([r.pts[0].lat, r.pts[0].lon], { icon: dot('start') }).on('click', pick).addTo(all);
     }
-    map.fitBounds(all.getBounds(), { padding: [30, 30], maxZoom: 16, animate: false });
+    home();
   }
 
   async function ask() {
@@ -404,9 +438,10 @@ function routePage(id) {
       if (mine !== turn) return;
       const m = makeMap(mapEl);
       cleanup = () => m.map.remove();
-      tools.append(m.layerButton);
       let line = drawRoute(m.map, r.pts);
-      m.map.fitBounds(line.getBounds(), { padding: [24, 24], maxZoom: 18, animate: false });
+      const home = () => m.map.fitBounds(line.getBounds(), { padding: [24, 24], maxZoom: 18, animate: false });
+      tools.append(m.layerButton, meButton(m.map, home));
+      home();
       const a = r.pts[0], z = r.pts[r.pts.length - 1];
       L.marker([z.lat, z.lon], { icon: dot('end', 'B'), interactive: false }).addTo(m.map);
       L.marker([a.lat, a.lon], { icon: dot('start', 'A'), interactive: false }).addTo(m.map);
