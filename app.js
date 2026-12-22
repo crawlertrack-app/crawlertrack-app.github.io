@@ -13,7 +13,7 @@ const remember = list => { for (const r of list) routeCache.set(r.id, r); return
 
 // --- Armazón -------------------------------------------------------------------
 
-const TABS = [['rutas', 'Rutas', 'map'], ['retos', 'Retos', 'cup'], ['pilotos', 'Pilotos', 'people'], ['perfil', 'Perfil', 'user']];
+const TABS = [['rutas', 'Rutas', 'route'], ['mapa', 'Mapa', 'map'], ['retos', 'Retos', 'cup'], ['pilotos', 'Pilotos', 'people'], ['perfil', 'Perfil', 'user']];
 function drawTabs(active) {
   tabs.hidden = !active;
   tabs.replaceChildren(...TABS.map(([id, name, ic]) =>
@@ -69,6 +69,10 @@ function render() {
   if (page === 'coche' && (safe || id === 'nuevo')) {
     drawTabs('perfil');
     return carPage(safe);
+  }
+  if (page === 'mapa') {
+    drawTabs('mapa');
+    return routesPage(true);
   }
   if (page === 'retos') {
     drawTabs('retos');
@@ -248,7 +252,7 @@ function installTip() {
   return box;
 }
 
-const state = { where: 'todas', show: 'lista' };
+const state = { where: 'todas' }; // el filtro es el mismo en Rutas y en Mapa
 
 function locate() {
   return new Promise((ok, no) => navigator.geolocation.getCurrentPosition(p => ok(p.coords), e => no(new Error(e.code === 1
@@ -256,23 +260,13 @@ function locate() {
     : 'No encuentro tu ubicación. Prueba a cielo abierto.')), { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }));
 }
 
-function routesPage() {
+/** Las mismas rutas y filtros en lista (Rutas) o en el mapa (Mapa). */
+function routesPage(onMap = false) {
   const slot = h('div', { class: 'slot' });
   let list = null, map = null, asked = 0;
   cleanup = () => map?.remove();
   const chips = h('div', { class: 'chips' });
   const chip = (text, on, onclick) => h('button', { type: 'button', class: `chip ${on ? 'on' : ''}`, 'aria-pressed': String(on), onclick }, text);
-
-  const toggle = chip('', false, () => {
-    state.show = state.show === 'lista' ? 'mapa' : 'lista';
-    drawChips();
-    if (list) {
-      slot.replaceChildren(...[drawList(list)].flat());
-      drawMap();
-    }
-  });
-  const head = bar('Rutas');
-  head.append(toggle);
 
   // Siguiendo, como en Inicio de la app: los círculos y el buscador para añadir gente aquí mismo
   const mates = h('div'), people = h('div');
@@ -306,8 +300,7 @@ function routesPage() {
       chip('Cerca de mí', state.where === 'cerca', () => { state.where = 'cerca'; ask(); }),
       chip('Mis rutas', state.where === 'mias', () => { state.where = 'mias'; ask(); }),
     );
-    extra.hidden = state.where !== 'sigo';
-    toggle.textContent = state.show === 'lista' ? 'Mapa' : 'Lista';
+    extra.hidden = onMap || state.where !== 'sigo';
   }
 
   function drawList(l) {
@@ -316,11 +309,11 @@ function routesPage() {
     map = null;
     if (!l.length) return h('div', { class: 'empty' }, h('h3', null, 'Aún no hay rutas'), h('p', { class: 'dim' }, {
       cerca: 'No hay rutas a menos de 100 km.',
-      sigo: count === 0 ? 'Todavía no sigues a nadie. Pulsa «Buscar pilotos» para añadir gente.'
+      sigo: count === 0 ? `Todavía no sigues a nadie. ${onMap ? 'Añade gente en Pilotos.' : 'Pulsa «Buscar pilotos» para añadir gente.'}`
         : 'Los pilotos que sigues todavía no tienen rutas públicas. Cuando publiquen una, saldrá aquí.',
       mias: 'Todavía no has publicado ninguna ruta. Se graban con la app de Android.',
     }[state.where] ?? 'Todavía nadie ha publicado rutas.'));
-    if (state.show === 'mapa') return h('div', { class: 'bigmap' });
+    if (onMap) return h('div', { class: 'bigmap' });
     return l.map(routeCard);
   }
 
@@ -357,7 +350,8 @@ function routesPage() {
     if (n === asked && list && slot.isConnected) drawMap();
   }
 
-  view.replaceChildren(head, h('div', { class: 'page' }, installTip(), chips, extra, slot, savedBox()));
+  view.replaceChildren(bar(onMap ? 'Mapa' : 'Rutas'),
+    h('div', { class: 'page' }, !onMap && installTip(), chips, extra, slot, !onMap && savedBox()));
   ask();
   drawMates();
 }

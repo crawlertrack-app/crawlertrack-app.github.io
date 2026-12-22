@@ -38,7 +38,7 @@ h2.big { font-size: 26px; text-transform: none; overflow-wrap: anywhere; }
   display: flex; justify-content: center; padding-bottom: var(--bottom); }
 #tabs[hidden] { display: none; }
 #tabs a { flex: 1; max-width: 210px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  color: var(--dim); font: 600 13px/1 var(--cond); text-transform: uppercase; letter-spacing: 1px; }
+  color: var(--dim); font: 600 13px/1 var(--cond); text-transform: uppercase; letter-spacing: .4px; }
 #tabs a.on { color: #5a9dff; }
 
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 16px; border: 0; border-radius: 10px;
@@ -138,7 +138,8 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0;
 .mapwrap, .slot:has(> .bigmap) { position: relative; }
 .map, .bigmap { border-radius: 12px; overflow: hidden; background: var(--panel2); z-index: 0; }
 .map { height: 44vh; min-height: 260px; }
-.bigmap { height: calc(100vh - 250px); height: calc(100dvh - 250px); min-height: 320px; }
+.bigmap { height: calc(100vh - 194px - var(--bottom) - env(safe-area-inset-top, 0px)); height: calc(100dvh - 194px - var(--bottom) - env(safe-area-inset-top, 0px)); min-height: 320px; }
+.page:has(.bigmap) { padding-bottom: calc(72px + var(--bottom)); }
 .leaflet-container { background: var(--panel2); font: inherit; }
 .leaflet-control-attribution { background: rgba(10, 12, 14, .65) !important; color: var(--dim); font-size: 10px; }
 .maptools { position: absolute; right: 10px; top: 10px; z-index: 500; display: flex; flex-direction: column; gap: 8px; }
