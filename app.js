@@ -1,5 +1,6 @@
 // Pantallas de la web para iPhone (ADR-0020).
 import * as api from './api.js';
+import { buildFile, deliver, FORMATS } from './export.js';
 import { clearSaved, followScreen, savedRoute, savedRoutes, saveRoute } from './follow.js';
 import { avatar, day, dot, drawRoute, h, icon, km, makeMap, meters, num, spinner, stat, thumb, time, toast } from './ui.js';
 
@@ -409,7 +410,7 @@ function routePage(id) {
       const a = r.pts[0], z = r.pts[r.pts.length - 1];
       L.marker([z.lat, z.lon], { icon: dot('end', 'B'), interactive: false }).addTo(m.map);
       L.marker([a.lat, a.lon], { icon: dot('start', 'A'), interactive: false }).addTo(m.map);
-      load(extra, () => api.details(r.id), d => {
+      load(extra, () => (r.details = api.details(r.id)), d => {
         for (const e of d.events) {
           if (e.type === 1) L.marker([e.at.lat, e.at.lon], { icon: dot('flip', '!'), interactive: false }).addTo(m.map);
         }
@@ -418,7 +419,8 @@ function routePage(id) {
         }
         return [photoStrip(d.photos), commentsBox(r, d.comments)];
       });
-      const full = await api.fullTrack(r);
+      r.loading = api.fullTrack(r);
+      const full = await r.loading;
       if (full && mine === turn) {
         r.full = full;
         line.remove();
@@ -431,7 +433,10 @@ function routePage(id) {
       h('h2', { class: 'big' }, r.title),
       h('a', { class: 'row author', href: `#/piloto/${r.owner}` }, avatar(r.author, r.avatar),
         h('div', { class: 'grow' }, h('b', null, r.author), h('small', null, [r.place, day(r.date), r.car].filter(Boolean).join(' · ')))),
-      h('a', { class: 'btn', href: `#/seguir/${r.id}` }, 'Seguir esta ruta'),
+      h('div', { class: 'two' },
+        h('a', { class: 'btn', href: `#/seguir/${r.id}` }, icon('route', 20), 'Seguir ruta'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => (r.canDownload || r.owner === api.uid()
+          ? downloadBox(r) : toast(`${r.author} no permite descargar esta ruta`)) }, icon('down', 20), 'Descargar')),
       h('div', { class: 'stats' },
         stat('Distancia', km(r.meters)), stat('Tiempo', time(r.seconds)), stat('Subida', `${num(r.gain)} m`),
         stat('Inclinación', `${num(r.maxIncl)}°`), stat('Vuelcos', num(r.rollovers)),
@@ -439,6 +444,34 @@ function routePage(id) {
       like, extra,
     ];
   });
+}
+
+/** Elegir el formato, como en Exportar de la app. */
+function downloadBox(r) {
+  const close = () => d.close();
+  const options = FORMATS.map(([f, text]) => h('button', { class: 'row format', type: 'button', onclick: async e => {
+    const b = e.currentTarget;
+    options.forEach(o => { o.disabled = true; });
+    b.classList.add('busy');
+    try {
+      const [full, det] = await Promise.all([r.full ?? r.loading, r.details]);
+      const file = await buildFile({ ...r, pts: full ?? r.pts, events: det?.events ?? [], photos: det?.photos ?? [] }, f);
+      const how = await deliver(file);
+      if (how === 'saved') toast(`Descargada: ${file.name}`);
+      if (how !== 'cancelled') close();
+    } catch {
+      toast('No se ha podido descargar. Mira si tienes cobertura y prueba otra vez.');
+      r.details = api.details(r.id); // por si lo que falló fue la carga
+      r.details.catch(() => {});
+    }
+    options.forEach(o => { o.disabled = false; });
+    b.classList.remove('busy');
+  } }, h('span', { class: 'ext' }, f.toUpperCase()), h('small', null, text)));
+  const d = h('dialog', { class: 'sheet', onclick: e => { if (e.target === d) close(); }, onclose: () => d.remove() },
+    h('div', { class: 'in' }, h('h2', null, 'Descargar ruta'), options,
+      h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Cancelar')));
+  document.body.append(d);
+  d.showModal();
 }
 
 function bigPhoto(p) {

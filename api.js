@@ -188,12 +188,14 @@ function fromFeed(j) {
     maxIncl: Number(j.max_incl ?? 0),
     rollovers: j.rollovers ?? 0,
     isPublic: j.is_public,
+    canDownload: j.allow_download !== false,
     likes: j.likes ?? 0,
     comments: j.comments ?? 0,
     liked: !!j.liked,
     score: j.score ?? 0,
     track: j.track_path,
-    pts: c.map((p, i) => ({ lat: p[1], lon: p[0], incl: Number(j.path_incl?.[i] ?? 0) })),
+    pts: c.map((p, i) => ({ lat: p[1], lon: p[0], incl: Number(j.path_incl?.[i] ?? 0), alt: Number(j.path_alt?.[i] ?? 0),
+      t: Math.round((j.duration_s ?? 0) * 1000 * i / (c.length - 1)) })),
   };
 }
 const routes = rows => rows.map(fromFeed).filter(Boolean);
@@ -216,7 +218,8 @@ export async function fullTrack(r) {
       }
       data = JSON.parse(new TextDecoder().decode(data));
     }
-    const pts = data.pts.map(p => ({ lat: p[1], lon: p[2], incl: p[9] ?? Math.max(Math.abs(p[4]), Math.abs(p[5])) }));
+    const pts = data.pts.map(p => ({ t: p[0], lat: p[1], lon: p[2], alt: p[3], roll: p[4], pitch: p[5], volts: p[7],
+      incl: p[9] ?? Math.max(Math.abs(p[4]), Math.abs(p[5])) }));
     return pts.length > 1 ? pts : null;
   } catch {
     return null;
@@ -229,12 +232,12 @@ export const loadComments = id => send('GET',
 export async function details(id) {
   const [events, photos, comments] = await Promise.all([
     send('GET', `/rest/v1/route_events?select=type,value,point&route_id=eq.${id}`),
-    send('GET', `/rest/v1/route_photos?select=storage_path,point,caption&route_id=eq.${id}&order=t_ms`),
+    send('GET', `/rest/v1/route_photos?select=storage_path,point,caption,alt,incl&route_id=eq.${id}&order=t_ms`),
     loadComments(id),
   ]);
   return {
-    events: events.map(e => ({ type: e.type, at: parsePoint(e.point) })).filter(e => e.at),
-    photos: photos.map(p => ({ caption: p.caption || '', at: parsePoint(p.point), src: publicUrl('photos', p.storage_path) })),
+    events: events.map(e => ({ type: e.type, value: Number(e.value ?? 0), at: parsePoint(e.point) })).filter(e => e.at),
+    photos: photos.map(p => ({ caption: p.caption || '', alt: Number(p.alt ?? 0), incl: Number(p.incl ?? 0), at: parsePoint(p.point), src: publicUrl('photos', p.storage_path) })),
     comments,
   };
 }

@@ -1,7 +1,7 @@
 // Guarda la web y los trozos de mapa ya vistos, para que siga abriendo sin cobertura.
 // Los datos del servidor (Supabase) no pasan por aquí.
 const SHELL = 'ct-shell-1', TILES = 'ct-tiles-1', MAX_TILES = 800;
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'api.js', 'geo.js', 'follow.js', 'ui.js', 'config.js',
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'api.js', 'geo.js', 'follow.js', 'export.js', 'ui.js', 'config.js',
   'manifest.webmanifest', 'icon-180.png', 'lib/leaflet.js', 'lib/leaflet.css'];
 const TILE_HOSTS = ['server.arcgisonline.com', 'tile.openstreetmap.org'];
 
