@@ -190,7 +190,7 @@ function resetPage(mail) {
   let pending = null; // código ya aceptado, por si falla el guardado de la contraseña
   view.replaceChildren(h('div', { class: 'page account' }, logo(),
     h('h2', { class: 'center' }, 'Contraseña nueva'),
-    h('p', { class: 'center' }, 'Si hay una cuenta con ', h('b', null, mail), ', te llegará un código. Si no lo ves, mira en el correo no deseado.'),
+    h('p', { class: 'center' }, 'Si hay una cuenta con ', h('b', null, mail), ', te llegará un código. Si no lo ves, mira en el correo no deseado. Al cambiarla, en la app y en otros móviles tendrás que volver a entrar.'),
     form([fCode, fPass, fAgain], 'Guardar y entrar', async () => {
       const t = code.value.trim();
       if (!/^\d{6,10}$/.test(t)) throw new Error('Escribe el código que te ha llegado');
